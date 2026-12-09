@@ -970,6 +970,7 @@
       }
 
       if (!json.ok) throw new Error(json.message || "Terjadi kesalahan pada server.");
+      if (json.counter && typeof window.updateUsageCounter === 'function') window.updateUsageCounter(json.counter);
       return json.data;
     }
 
@@ -2732,9 +2733,6 @@
         if (toolFrame.dataset.loaded !== tabId) {
           toolFrame.src = tabRoutes[tabId];
           toolFrame.dataset.loaded = tabId;
-          // Beri jeda sedikit lalu sinkronkan widget "Telah Digunakan", karena
-          // pembukaan tool inilah yang biasanya menambah counter di backend.
-          setTimeout(loadUsageCounter, 1500);
         }
       } else if (tabId === 'about') {
         aboutView.classList.remove('hidden');
@@ -2791,6 +2789,21 @@
     // dan untuk mendeteksi apakah angka bertambah dibanding polling sebelumnya).
     let usageCounterCurrent = null;
     let usageCounterPollTimer = null;
+    // Kapan angka counter terakhir diambil/diperbarui (ms) — dipakai supaya
+    // web hanya mengambil ulang ke backend kalau angkanya sudah > 1 jam.
+    let usageCounterLastFetch = 0;
+    const USAGE_COUNTER_REFRESH_MS = 60 * 60 * 1000; // 1 jam
+
+    // Dipanggil saat respons backend membawa angka counter terbaru (aksi
+    // milik user sendiri, termasuk dari halaman tool di iframe) — langsung
+    // memperbarui widget TANPA request tambahan ke backend.
+    window.updateUsageCounter = function (counter) {
+      const jumlah = Number(counter && counter.jumlah);
+      if (!Number.isFinite(jumlah)) return;
+      animateUsageCounter(usageCounterCurrent, jumlah);
+      usageCounterCurrent = jumlah;
+      usageCounterLastFetch = Date.now();
+    };
 
     // Animasikan perubahan angka lama -> angka baru (count-up), lalu beri efek
     // "pulse" sekilas supaya user langsung sadar counter baru saja bertambah.
@@ -2840,6 +2853,7 @@
         const jumlah = Number(data && data.jumlah) || 0;
         animateUsageCounter(usageCounterCurrent, jumlah);
         usageCounterCurrent = jumlah;
+        usageCounterLastFetch = Date.now();
       } catch (err) {
         // Action "getCounter" di Code.gs belum tersedia / gagal diakses.
         if (usageCounterCurrent === null && valueEl) valueEl.innerText = '-';
@@ -2847,35 +2861,30 @@
       }
     }
 
-    // Polling berkala supaya widget "Telah Digunakan" ter-update real-time
-    // setiap kali counter bertambah di backend (mis. dipakai dari tab/perangkat
-    // lain), tanpa perlu reload halaman.
-    //
-    // BARU — interval diperlambat dari 10 detik menjadi 30 detik untuk
-    // menghemat kuota Apps Script (total waktu eksekusi/hari) kalau website
-    // dipakai banyak orang sekaligus — lihat juga cache di getCounter() pada
-    // Code.gs, yang menangani sisi lain dari masalah yang sama (banyak user
-    // polling bersamaan). Widget tetap terasa "real-time" karena aksi milik
-    // user sendiri (login, dsb) tetap langsung memanggil loadUsageCounter()
-    // seketika itu juga (lihat pemanggilan lain fungsi ini) — interval 30
-    // detik ini HANYA untuk menangkap penambahan dari user/perangkat LAIN.
-    function startUsageCounterPolling(intervalMs = 30000) {
+    // Pembaruan counter DIHEMAT: tidak ada lagi polling 30 detik. Angka
+    // diambil sekali saat halaman dimuat, lalu paling cepat sekali per jam
+    // (hanya kalau tab sedang terlihat). Penambahan dari aksi user sendiri
+    // masuk lewat window.updateUsageCounter() (angka dibawa respons backend).
+    function startUsageCounterPolling(intervalMs = USAGE_COUNTER_REFRESH_MS) {
       if (usageCounterPollTimer) clearInterval(usageCounterPollTimer);
       usageCounterPollTimer = setInterval(() => {
-        // Jangan polling saat tab browser sedang tidak aktif, hemat request.
         if (document.visibilityState === 'visible') loadUsageCounter();
       }, intervalMs);
     }
 
-    // Saat user kembali ke tab ini, langsung sinkronkan counter (kalau ada
-    // penambahan yang terjadi selama tab tidak aktif / dari perangkat lain).
+    // Saat user kembali ke tab ini: ambil ulang HANYA kalau angka sudah lebih
+    // dari 1 jam tidak diperbarui (timer di tab tersembunyi bisa tertunda).
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') loadUsageCounter();
+      if (document.visibilityState === 'visible' &&
+          Date.now() - usageCounterLastFetch >= USAGE_COUNTER_REFRESH_MS) {
+        loadUsageCounter();
+      }
     });
 
-    // Jalur tambahan real-time: jika halaman tool di dalam iframe mengirim
-    // window.parent.postMessage({ type: 'usageCounterUpdated' }, '*') setelah
-    // sebuah proses selesai, widget langsung sinkron tanpa menunggu polling.
+    // Jalur tambahan: jika halaman tool di dalam iframe mengirim
+    // window.parent.postMessage({ type: 'usageCounterUpdated' }, '*'), widget
+    // mengambil ulang counter (jarang dipakai; halaman tool kini memanggil
+    // window.updateUsageCounter() langsung dengan angka dari respons).
     //
     // BARU — 'imoModeChanged' dikirim oleh imo/imo/index.html (form Per
     // Hari) MAUPUN imo/imo/per-bulan.html (Per Bulan) setiap kali tab mode
