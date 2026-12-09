@@ -54,7 +54,8 @@
       <form id="loginStageLogin" onsubmit="handleLoginSubmit(event)" class="space-y-3.5">
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">NIPP</label>
-          <input type="text" id="loginNippInput" inputmode="numeric" placeholder="Contoh: 1094881999" required autocomplete="username" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition font-mono" />
+          <input type="text" id="loginNippInput" inputmode="numeric" placeholder="Contoh: 1094881999" required autocomplete="username" pattern="[0-9]+" title="NIPP hanya boleh berisi angka" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition font-mono" />
+          <p id="loginNippHint" class="hidden text-[11px] text-rose-500 mt-1"><i class="fa-solid fa-circle-exclamation mr-1"></i>NIPP hanya boleh berisi angka.</p>
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
@@ -356,10 +357,35 @@
       handleLogin();
     }
 
+    // ---- NIPP: hanya angka (0-9) ----
+    const NIPP_ANGKA_REGEX = /^[0-9]+$/;
+    const NIPP_ANGKA_PESAN = "NIPP hanya boleh berisi angka (0-9).";
+
+    // Buang karakter non-angka (ketikan maupun hasil paste) dan tampilkan
+    // petunjuk kecil kalau ada yang dibuang.
+    function wireNippAngkaOnly() {
+      const input = document.getElementById('loginNippInput');
+      const hint = document.getElementById('loginNippHint');
+      if (!input) return;
+      let hintTimer;
+      input.addEventListener('input', () => {
+        const bersih = input.value.replace(/[^0-9]/g, '');
+        if (bersih !== input.value) {
+          input.value = bersih;
+          if (hint) {
+            hint.classList.remove('hidden');
+            clearTimeout(hintTimer);
+            hintTimer = setTimeout(() => hint.classList.add('hidden'), 2500);
+          }
+        }
+      });
+    }
+
     async function handleLogin() {
       const nipp = document.getElementById('loginNippInput').value.trim();
       const password = document.getElementById('loginPasswordInput').value;
       if (!nipp) { showLoginError('NIPP wajib diisi.'); return; }
+      if (!NIPP_ANGKA_REGEX.test(nipp)) { showLoginError(NIPP_ANGKA_PESAN); return; }
       if (!password) { showLoginError('Password wajib diisi.'); return; }
 
       pendingNipp = nipp;
@@ -427,6 +453,7 @@
     async function openDaftarStageDirect() {
       const nipp = document.getElementById('loginNippInput').value.trim();
       if (!nipp) { showLoginError('Isi NIPP terlebih dahulu untuk mendaftar.'); return; }
+      if (!NIPP_ANGKA_REGEX.test(nipp)) { showLoginError(NIPP_ANGKA_PESAN); return; }
 
       setStageBusy('btnDaftarLangsung', true, 'DAFTAR');
       try {
@@ -751,6 +778,10 @@
         showLoginError('Lengkapi semua kolom pendaftaran terlebih dahulu.');
         return;
       }
+      if (!NIPP_ANGKA_REGEX.test(pendingNipp)) {
+        showLoginError(NIPP_ANGKA_PESAN);
+        return;
+      }
       if (password !== konfirmasiPassword) {
         showLoginError('Password dan Verifikasi Password tidak sama.');
         return;
@@ -818,6 +849,7 @@
     function goToLupaPasswordFromLogin() {
       const nipp = document.getElementById('loginNippInput').value.trim();
       if (!nipp) { showLoginError('Isi NIPP terlebih dahulu untuk menggunakan Lupa Password.'); return; }
+      if (!NIPP_ANGKA_REGEX.test(nipp)) { showLoginError(NIPP_ANGKA_PESAN); return; }
       pendingNipp = nipp;
       openLupaPasswordEmailStage();
     }
@@ -1104,6 +1136,7 @@
 
 
     window.addEventListener('DOMContentLoaded', () => {
+      wireNippAngkaOnly();
       wireStasiunPreview('loginStasiunInput', 'loginStasiunPreview');
       wireJabatanDropdown('loginJabatanSelect', 'loginJabatanLainnyaField');
       loadDaftarStasiun();
