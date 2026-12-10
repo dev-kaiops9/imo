@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<script>
+  /* Dibuka langsung (bukan lewat dashboard) tanpa login -> ke login.html */
+  (function () {
+    try {
+      if (window.top !== window.self) return; // di dalam dashboard: dashboard yang menjaga
+      var u = JSON.parse(sessionStorage.getItem("imoUser"));
+      if (!(u && u.nama && u.nipp)) { document.documentElement.style.display = "none"; window.location.replace("../login.html"); }
+    } catch (e) { window.location.replace("../login.html"); }
+  })();
+</script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RENWAS - Per Hari</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+<link rel="stylesheet" href="assets/css/style.css" />
+
+<style>
+  /* Pilihan Realisasi (YA / TIDAK) — dua tombol pil, satu terpilih */
+  .choice-group { display: flex; gap: 10px; }
+  .choice { position: relative; flex: 1; max-width: 160px; }
+  .choice input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; margin: 0; }
+  .choice__box {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 11px 16px; border-radius: 999px; border: 1.5px solid var(--border);
+    background: var(--surface); color: var(--ink-600); font-weight: 700; font-size: 13.5px;
+    letter-spacing: 0.02em; transition: background .2s, color .2s, border-color .2s, box-shadow .2s;
+  }
+  .choice input:hover + .choice__box { border-color: var(--mint-500); }
+  .choice input:focus-visible + .choice__box { outline: 2px solid var(--mint-500); outline-offset: 2px; }
+  .choice input:checked + .choice__box--ya {
+    background: var(--mint-500); border-color: var(--mint-500); color: #fff;
+    box-shadow: 0 6px 16px rgba(91, 88, 202, 0.28);
+  }
+  .choice input:checked + .choice__box--tidak {
+    background: var(--signal-red); border-color: var(--signal-red); color: #fff;
+    box-shadow: 0 6px 16px rgba(239, 68, 68, 0.28);
+  }
+
+  /* Thumbnail foto: jumlah banyak, ada nama file kecil di bawahnya */
+  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; margin-top: 14px; }
+  .photo-item { position: relative; }
+  .photo-item__frame {
+    position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius-sm);
+    overflow: hidden; border: 1.5px solid var(--border); background: var(--mint-50);
+    box-shadow: var(--shadow-sm); display: flex; align-items: center; justify-content: center;
+  }
+  .photo-item__frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-item__fallback { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--mint-700); font-size: 11px; font-weight: 700; }
+  .photo-item__fallback i { font-size: 22px; }
+  .photo-item__name { margin-top: 5px; font-size: 10.5px; color: var(--ink-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .photo-item .thumb__remove { cursor: pointer; z-index: 2; }
+  .photo-count { font-size: 12px; color: var(--ink-600); margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="content">
+
+  <!-- ==================== IDENTITAS AKTIF (dari sesi Login IMO Tools) ==================== -->
+  <div class="panel identity-banner" id="identityBanner">
+    <div class="identity-banner__row">
+      <span class="identity-banner__label">Nama</span>
+      <strong class="identity-banner__value" id="idNama">-</strong>
+    </div>
+    <div class="identity-banner__row">
+      <span class="identity-banner__label">NIPP</span>
+      <strong class="identity-banner__value is-mono" id="idNipp">-</strong>
+    </div>
+    <div class="identity-banner__row">
+      <span class="identity-banner__label">Jabatan</span>
+      <strong class="identity-banner__value" id="idJabatan">-</strong>
+    </div>
+    <div class="identity-banner__row">
+      <span class="identity-banner__label">Stasiun</span>
+      <strong class="identity-banner__value" id="idStasiun">-</strong>
+    </div>
+  </div>
+
+  <!-- ==================== STEPPER ==================== -->
+  <nav class="stepper" id="stepperNav" aria-label="Tahapan pengisian">
+    <div class="step is-active" data-step="1">
+      <div class="step__num">1</div>
+      <div class="step__label">Data RENWAS</div>
+    </div>
+    <div class="step" data-step="2">
+      <div class="step__num">2</div>
+      <div class="step__label">Unggah Foto</div>
+    </div>
+  </nav>
+
+  <main id="mainFormArea">
+
+    <!-- ---------- LANGKAH 1: DATA RENWAS (3 isian dalam 1 card) ---------- -->
+    <section class="panel step-panel" data-panel="1">
+      <div class="panel__header">
+        <div>
+          <span class="panel__eyebrow">Langkah 1 dari 2</span>
+          <h2 class="panel__title">Data RENWAS</h2>
+        </div>
+      </div>
+      <p class="panel__hint">Isi tanggal, rencana kerja, dan realisasi pengawasan.</p>
+
+      <div class="field" id="field-tanggal">
+        <label class="field__label" for="tanggal">Tanggal <span class="req">*</span></label>
+        <input type="date" id="tanggal" class="input" />
+        <div class="field__error">Tanggal wajib diisi.</div>
+      </div>
+
+      <div class="field" id="field-rencanaKerja">
+        <label class="field__label" for="rencanaKerja">Rencana Kerja <span class="req">*</span></label>
+        <input type="text" id="rencanaKerja" class="input" placeholder="Tulis rencana kerja" autocomplete="off" />
+        <div class="field__error">Rencana Kerja wajib diisi.</div>
+      </div>
+
+      <div class="field" id="field-realisasi">
+        <span class="field__label" id="labelRealisasi">Realisasi <span class="req">*</span></span>
+        <div class="choice-group" role="radiogroup" aria-labelledby="labelRealisasi">
+          <label class="choice">
+            <input type="radio" name="realisasi" value="YA" checked />
+            <span class="choice__box choice__box--ya"><i class="fa-solid fa-check"></i> YA</span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="realisasi" value="TIDAK" />
+            <span class="choice__box choice__box--tidak"><i class="fa-solid fa-xmark"></i> TIDAK</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <span></span>
+        <button type="button" class="btn btn--primary" id="btnLanjut">Lanjut →</button>
+      </div>
+    </section>
+
+    <!-- ---------- LANGKAH 2: UNGGAH FOTO RENWAS ---------- -->
+    <section class="panel step-panel hidden" data-panel="2">
+      <div class="panel__header">
+        <div>
+          <span class="panel__eyebrow">Langkah 2 dari 2</span>
+          <h2 class="panel__title">Unggah Foto RENWAS</h2>
+        </div>
+        <span class="dinas-summary-badge hidden" id="renwasSummaryBadge"></span>
+      </div>
+      <p class="panel__hint">Unggah foto dokumentasi RENWAS. Semua format foto diterima.</p>
+
+      <div class="field" id="field-foto">
+        <label class="field__label">Foto RENWAS</label>
+        <div class="dropzone" id="dzFoto" tabindex="0" role="button" aria-describedby="dzFotoHint">
+          <div class="dropzone__icon">↑</div>
+          <div class="dropzone__text">Tarik &amp; lepas foto di sini, atau klik untuk pilih</div>
+          <div class="dropzone__hint" id="dzFotoHint">Semua format foto (JPG, PNG, HEIC, WEBP, dll). Bisa pilih lebih dari satu.</div>
+        </div>
+        <input type="file" id="fileFoto" accept="image/*,.heic,.heif,.avif,.tif,.tiff,.bmp,.webp,.jfif,.jpe,.gif,.svg,.ico,.raw,.dng,.cr2,.nef,.arw" multiple class="hidden" />
+        <div class="photo-grid" id="photoGrid"></div>
+        <div class="photo-count hidden" id="photoCount"></div>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="btn btn--ghost" id="btnKembali">← Kembali</button>
+        <span></span>
+      </div>
+    </section>
+
+  </main>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<script src="assets/js/per-hari.js"></script>
+</body>
+</html>
