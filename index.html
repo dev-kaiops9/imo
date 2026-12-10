@@ -87,6 +87,12 @@
             </div>
           </div>
 
+          <!-- Menu RENWAS — pencatatan Pengawasan Kepala Stasiun (isi menyusul) -->
+          <button onclick="selectTab('renwas')" id="nav-renwas" class="nav-item w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-200 text-sm font-medium text-indigo-100/70 hover:bg-white/10 hover:text-white">
+            <i class="fa-solid fa-clipboard-check w-5 text-center"></i>
+            <span>RENWAS</span>
+          </button>
+
           <button onclick="selectTab('serah-terima-pdf')" id="nav-serah-terima-pdf" class="nav-item w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-200 text-sm font-medium text-indigo-100/70 hover:bg-white/10 hover:text-white">
             <i class="fa-solid fa-file-pdf w-5 text-center"></i>
             <span>Serah Terima PDF</span>
@@ -264,6 +270,23 @@
            tetap terlihat saat berpindah menu — tidak pernah reload halaman penuh. -->
       <div id="toolView" class="hidden flex-1 min-h-[80vh] md:min-h-0 flex-col">
         <iframe id="toolFrame" title="Tool" class="w-full flex-1 min-h-[80vh] md:min-h-0 border-0 rounded-3xl bg-white shadow-inner"></iframe>
+      </div>
+
+      <!-- ================= RENWAS VIEW — Pengawasan Kepala Stasiun =================
+           Isi menu ini SENGAJA masih kosong (placeholder). Saat fiturnya siap,
+           ganti isi #renwasView ini (atau daftarkan "renwas" di tabRoutes agar
+           dimuat lewat iframe seperti menu tool lain). -->
+      <div id="renwasView" class="hidden flex-1 flex-col min-h-0 md:overflow-y-auto">
+        <div class="flex-1 flex items-center justify-center">
+          <div class="text-center py-16 px-6 bg-white rounded-3xl border border-dashed border-slate-300 w-full max-w-xl">
+            <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-[#5B58CA] flex items-center justify-center mx-auto mb-4">
+              <i class="fa-solid fa-clipboard-check text-2xl"></i>
+            </div>
+            <h2 class="text-lg font-bold text-slate-800">RENWAS</h2>
+            <p class="text-sm text-slate-500 mt-1">Pencatatan Pengawasan Kepala Stasiun</p>
+            <p class="text-xs text-slate-400 mt-4">Belum ada isi. Fitur ini sedang disiapkan.</p>
+          </div>
+        </div>
       </div>
 
       <!-- ================= ABOUT | DATA BACKUP VIEW ================= -->
@@ -885,6 +908,7 @@
       "imo-per-bulan": "IMO - Per Bulan",
       "serah-terima-pdf": "Serah Terima PDF",
       "pdf-to-a4": "PDF to A4",
+      renwas: "RENWAS",
       about: "About | Data Backup",
       profil: "Profil Saya"
     };
@@ -2698,6 +2722,7 @@
       const toolFrame = document.getElementById('toolFrame');
       const aboutView = document.getElementById('aboutView');
       const profilView = document.getElementById('profilView');
+      const renwasView = document.getElementById('renwasView');
       const headerActions = document.getElementById('headerActions');
       const pageTitle = document.getElementById('pageTitle');
 
@@ -2722,6 +2747,8 @@
       aboutView.classList.remove('flex');
       profilView.classList.add('hidden');
       profilView.classList.remove('flex');
+      renwasView.classList.add('hidden');
+      renwasView.classList.remove('flex');
 
       if (tabRoutes[tabId]) {
         // Tampilkan tool di dalam frame pada shell yang sama.
@@ -2734,6 +2761,10 @@
           toolFrame.src = tabRoutes[tabId];
           toolFrame.dataset.loaded = tabId;
         }
+      } else if (tabId === 'renwas') {
+        renwasView.classList.remove('hidden');
+        renwasView.classList.add('flex');
+        headerActions.classList.add('hidden');
       } else if (tabId === 'about') {
         aboutView.classList.remove('hidden');
         aboutView.classList.add('flex');
