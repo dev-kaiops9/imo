@@ -45,6 +45,29 @@
     box-shadow: 0 6px 16px rgba(239, 68, 68, 0.28);
   }
 
+  /* Rencana Kerja: daftar kolom (bisa ditambah) + tombol "Tambah Rencana Kerja"
+     yang bentuknya sama dengan kolom input, hanya warnanya keabuan. */
+  .rencana-list { display: flex; flex-direction: column; gap: 10px; }
+  .rencana-row { position: relative; }
+  .rencana-row .input { padding-right: 46px; }
+  .rencana-remove {
+    position: absolute; top: 50%; right: 10px; transform: translateY(-50%);
+    width: 26px; height: 26px; border-radius: 50%; border: none; cursor: pointer;
+    background: #e2e8f0; color: #64748b; font-size: 15px; line-height: 1;
+    display: flex; align-items: center; justify-content: center; transition: background .15s, color .15s;
+  }
+  .rencana-remove:hover { background: var(--signal-red-tint); color: var(--signal-red); }
+  .rencana-add {
+    width: 100%; margin-top: 10px; display: flex; align-items: center; gap: 8px;
+    padding: 12px 16px; border: 1.5px solid #cbd5e1; border-radius: var(--radius-sm);
+    font-size: 14.5px; font-family: var(--font-body); text-align: left; cursor: pointer;
+    background: #eef0f4; color: #64748b;
+    transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), background 0.15s var(--ease), color 0.15s var(--ease);
+  }
+  .rencana-add:hover { background: #e4e7ee; border-color: #b6bcd6; color: #475569; }
+  .rencana-add:focus-visible { border-color: var(--mint-500); box-shadow: 0 0 0 4px var(--mint-100); outline: none; }
+  .rencana-add i { font-size: 12px; }
+
   /* Thumbnail foto: jumlah banyak, ada nama file kecil di bawahnya */
   .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; margin-top: 14px; }
   .photo-item { position: relative; }
@@ -117,7 +140,10 @@
 
       <div class="field" id="field-rencanaKerja">
         <label class="field__label" for="rencanaKerja">Rencana Kerja <span class="req">*</span></label>
-        <input type="text" id="rencanaKerja" class="input" placeholder="Tulis rencana kerja" autocomplete="off" />
+        <div class="rencana-list" id="rencanaList">
+          <input type="text" id="rencanaKerja" class="input rencana-input" placeholder="Tulis rencana kerja" autocomplete="off" />
+        </div>
+        <button type="button" class="rencana-add" id="btnTambahRencana"><i class="fa-solid fa-plus"></i> Tambah Rencana Kerja</button>
         <div class="field__error">Rencana Kerja wajib diisi.</div>
       </div>
 

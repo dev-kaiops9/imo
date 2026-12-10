@@ -78,12 +78,65 @@
     badge.classList.remove("hidden");
   }
 
+  // ---------- Rencana Kerja (kolom bisa ditambah sebanyak mungkin) ----------
+  // Kolom pertama (#rencanaKerja) selalu ada; kolom tambahan bisa dihapus.
+  function rencanaInputs() {
+    return Array.prototype.slice.call(document.querySelectorAll("#rencanaList .rencana-input"));
+  }
+
+  /** Daftar isi Rencana Kerja yang terisi (kolom kosong diabaikan). */
+  function getRencanaKerjaList() {
+    return rencanaInputs()
+      .map(function (el) { return el.value.trim(); })
+      .filter(function (v) { return v !== ""; });
+  }
+
+  function renumberRencana() {
+    rencanaInputs().forEach(function (el, i) {
+      el.placeholder = i === 0 ? "Tulis rencana kerja" : "Tulis rencana kerja ke-" + (i + 1);
+    });
+  }
+
+  function refreshRencanaError() {
+    var kosong = getRencanaKerjaList().length === 0;
+    setFieldError("field-rencanaKerja", "rencanaKerja", kosong);
+  }
+
+  function addRencanaRow() {
+    var row = document.createElement("div");
+    row.className = "rencana-row";
+
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "input rencana-input";
+    input.autocomplete = "off";
+    input.addEventListener("input", function () {
+      if (getRencanaKerjaList().length) setFieldError("field-rencanaKerja", "rencanaKerja", false);
+    });
+
+    var remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "rencana-remove";
+    remove.setAttribute("aria-label", "Hapus kolom rencana kerja");
+    remove.textContent = "×";
+    remove.addEventListener("click", function () {
+      row.parentNode.removeChild(row);
+      renumberRencana();
+    });
+
+    row.appendChild(input);
+    row.appendChild(remove);
+    $("rencanaList").appendChild(row);
+    renumberRencana();
+    input.focus();
+  }
+
   function validateStep1() {
     var tanggal = $("tanggal").value;
-    var rencana = $("rencanaKerja").value.trim();
+    var rencana = getRencanaKerjaList();
     setFieldError("field-tanggal", "tanggal", !tanggal);
-    setFieldError("field-rencanaKerja", "rencanaKerja", !rencana);
-    if (!tanggal || !rencana) {
+    setFieldError("field-rencanaKerja", "rencanaKerja", rencana.length === 0);
+    if (!tanggal || rencana.length === 0) {
       toast("Lengkapi data RENWAS terlebih dahulu.", "error");
       return false;
     }
@@ -202,14 +255,19 @@
     });
   }
 
+  // Dibuka untuk tahap penyimpanan nanti (belum dipakai halaman lain).
+  window.RenwasPerHari = {
+    getRencanaKerjaList: getRencanaKerjaList,
+    getRealisasi: getRealisasi
+  };
+
   // ---------- Init ----------
   document.addEventListener("DOMContentLoaded", function () {
     loadIdentity();
 
     $("tanggal").addEventListener("input", function () { setFieldError("field-tanggal", "tanggal", !$("tanggal").value); });
-    $("rencanaKerja").addEventListener("input", function () {
-      setFieldError("field-rencanaKerja", "rencanaKerja", !$("rencanaKerja").value.trim());
-    });
+    $("rencanaKerja").addEventListener("input", refreshRencanaError);
+    $("btnTambahRencana").addEventListener("click", addRencanaRow);
 
     $("btnLanjut").addEventListener("click", function () { if (validateStep1()) goToStep(2); });
     $("btnKembali").addEventListener("click", function () { goToStep(1); });
