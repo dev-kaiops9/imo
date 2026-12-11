@@ -287,5 +287,12 @@ function catatPemakaian_(){
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ action: 'catatPemakaian' }),
+  }).then((r)=>r.json()).then((j)=>{
+    // Angka counter terbaru ikut di respons -> perbarui widget dashboard
+    // tanpa request tambahan.
+    if (j && j.counter && window.parent && window.parent !== window &&
+        typeof window.parent.updateUsageCounter === 'function') {
+      window.parent.updateUsageCounter(j.counter);
+    }
   }).catch(()=>{ /* diabaikan sengaja — unduhan sudah berhasil */ });
 }

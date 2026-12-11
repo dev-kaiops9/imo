@@ -73,6 +73,12 @@ const Api = {
     if (json.ok === false) {
       throw new Error(json.message || "Terjadi kesalahan pada server.");
     }
+    try {
+      if (json && json.counter && window.parent && window.parent !== window &&
+          typeof window.parent.updateUsageCounter === "function") {
+        window.parent.updateUsageCounter(json.counter);
+      }
+    } catch (e) { /* di luar dashboard — abaikan */ }
     return json;
   },
 

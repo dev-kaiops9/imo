@@ -1,6 +1,16 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
+  <script>
+    /* Dibuka langsung (bukan lewat dashboard) tanpa login -> ke login.html */
+    (function () {
+      try {
+        if (window.top !== window.self) return; // di dalam dashboard: dashboard yang menjaga
+        var u = JSON.parse(sessionStorage.getItem("imoUser"));
+        if (!(u && u.nama && u.nipp)) { document.documentElement.style.display = "none"; window.location.replace("../login.html"); }
+      } catch (e) { window.location.replace("../login.html"); }
+    })();
+  </script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Serah Terima Dinas</title>

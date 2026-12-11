@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<script>
+  /* Tanpa login -> ke login.html */
+  (function () {
+    try {
+      var u = JSON.parse(sessionStorage.getItem("imoUser"));
+      if (!(u && u.nama && u.nipp)) { document.documentElement.style.display = "none"; window.location.replace("../login.html"); }
+    } catch (e) { window.location.replace("../login.html"); }
+  })();
+</script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RENWAS - Pratinjau Tata Letak A4</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  body { margin: 0; font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: #f1f3f9; color: #1b1f3b; }
+  header { padding: 18px 24px; background: #fff; border-bottom: 1px solid #e3e6f0; }
+  h1 { margin: 0; font-size: 18px; }
+  p.note { margin: 4px 0 0; font-size: 12.5px; color: #5b6180; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 24px; }
+  select, input, button, a.btn { font: inherit; font-size: 13px; padding: 9px 14px; border-radius: 10px; border: 1.5px solid #d5d9e8; background: #fff; }
+  button, a.btn { background: #5b58ca; color: #fff; border-color: #5b58ca; font-weight: 700; cursor: pointer; text-decoration: none; }
+  button:disabled { opacity: .6; cursor: wait; }
+  a.btn.hidden { display: none; }
+  input[type=number] { width: 90px; }
+  iframe { display: block; width: calc(100% - 48px); height: calc(100vh - 170px); margin: 0 24px 24px; border: 1.5px solid #d5d9e8; border-radius: 12px; background: #fff; }
+  #msg { font-size: 12.5px; color: #5b6180; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RENWAS — Pratinjau Tata Letak A4</h1>
+  <p class="note">Halaman uji coba: memakai DATA CONTOH (bukan data tersimpan). 5 tabel per halaman, tanggal 1 sampai akhir bulan, tanggal terlewat = tabel kosong.</p>
+</header>
+<div class="bar">
+  <select id="bulan"></select>
+  <input type="number" id="tahun" value="2026" min="2020" max="2100" />
+  <button id="btnBuat">Buat Pratinjau</button>
+  <a class="btn hidden" id="btnUnduh" download="RENWAS_PRATINJAU.pdf">Unduh PDF</a>
+  <span id="msg"></span>
+</div>
+<iframe id="viewer" title="Pratinjau PDF"></iframe>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="assets/js/renwas-pdf.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  RenwasPdf.BULAN.forEach(function (b, i) {
+    var o = document.createElement("option"); o.value = i + 1; o.textContent = b; if (i === 9) o.selected = true; $("bulan").appendChild(o);
+  });
+
+  function loadBytes(url) {
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("Gagal memuat " + url); return r.arrayBuffer(); }).then(function (b) { return new Uint8Array(b); });
+  }
+
+  // Foto contoh dibuat lewat canvas (JPEG) — hanya untuk pratinjau.
+  function samplePhoto(label, w, h, c1, c2) {
+    return new Promise(function (resolve) {
+      var c = document.createElement("canvas"); c.width = w; c.height = h;
+      var g = c.getContext("2d"), grad = g.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, c1); grad.addColorStop(1, c2);
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "bold " + Math.round(w / 9) + "px Arial";
+      g.fillText(label, w / 2, h / 2);
+      g.font = Math.round(w / 20) + "px Arial";
+      g.fillText("Timemark contoh", w / 2, h - Math.round(h / 8));
+      c.toBlob(function (b) { b.arrayBuffer().then(function (buf) { resolve(new Uint8Array(buf)); }); }, "image/jpeg", 0.85);
+    });
+  }
+
+  async function buildSample(tahun, bulan) {
+    var user = {};
+    try { user = JSON.parse(sessionStorage.getItem("imoUser")) || {}; } catch (e) { /* abaikan */ }
+    var p1 = await samplePhoto("FOTO 1", 360, 480, "#6aa7d8", "#1f3b57");
+    var p2 = await samplePhoto("FOTO 2", 360, 480, "#7ab87a", "#244a2a");
+    var p3 = await samplePhoto("FOTO 3", 360, 480, "#d8a66a", "#573b1f");
+    var p4 = await samplePhoto("FOTO 4", 360, 480, "#b58ad8", "#3b1f57");
+    var land = await samplePhoto("LANDSCAPE", 640, 360, "#d86a8a", "#571f33");
+    var data = {
+      stasiun: user.stasiun || "Glenmore", nama: user.nama || "Nama Kepala Stasiun", nipp: user.nipp || "00000",
+      tahun: tahun, bulan: bulan,
+      entries: {
+        1: { libur: true, rencana: ["LIBUR"], realisasi: "YA", grid: 1, fotos: [] },
+        2: { rencana: ["Positif cek", "Cek adm perka", "Cek alur roda kawat sinyal", "Cek Cctv"], realisasi: "YA", grid: 1, fotos: [p1] },
+        3: { rencana: ["Shering sesson dengan pjl", "Cek adm perka", "Cek emplasemen", "Cek apar"], realisasi: "YA", grid: 2, fotos: [p1, p2] },
+        // tanggal 4 sengaja kosong (terlewat)
+        5: { rencana: ["Cek sarana", "Cek prasarana"], realisasi: "TIDAK", grid: 4, fotos: [p1, p2, p3, p4] },
+        6: { rencana: ["Item satu", "Item dua", "Item tiga", "Item empat", "Item lima", "Item enam", "Item tujuh", "Item delapan"], realisasi: "YA", grid: 3, fotos: [p1, p2, p3] },
+        8: { rencana: ["Pemeriksaan menyeluruh terhadap seluruh perlengkapan di ruang PPKA termasuk pencatatan buku dinas", "Koordinasi dengan petugas jaga"], realisasi: "YA", grid: 1, fotos: [land] }
+      }
+    };
+    var assets = {
+      logoDanantara: await loadBytes("assets/img/logo-danantara.png"),
+      logoCitar: await loadBytes("assets/img/logo-citar.png"),
+      logoKai: await loadBytes("assets/img/logo-kai.png")
+    };
+    return RenwasPdf.build(data, assets);
+  }
+
+  var lastUrl = null;
+  $("btnBuat").addEventListener("click", async function () {
+    var btn = $("btnBuat"); btn.disabled = true; $("msg").textContent = "Membuat PDF...";
+    try {
+      var bytes = await buildSample(Number($("tahun").value), Number($("bulan").value));
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      $("viewer").src = lastUrl;
+      $("btnUnduh").href = lastUrl; $("btnUnduh").classList.remove("hidden");
+      $("msg").textContent = RenwasPdf.pageCount(Number($("tahun").value), Number($("bulan").value)) + " halaman • " + Math.round(bytes.length / 1024) + " KB";
+    } catch (e) {
+      $("msg").textContent = "Gagal: " + e.message;
+    } finally { btn.disabled = false; }
+  });
+  $("btnBuat").click();
+})();
+</script>
+</body>
+</html>
