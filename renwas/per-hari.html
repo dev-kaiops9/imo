@@ -68,6 +68,40 @@
   .rencana-add:focus-visible { border-color: var(--mint-500); box-shadow: 0 0 0 4px var(--mint-100); outline: none; }
   .rencana-add i { font-size: 12px; }
 
+  /* Akses ditolak (bukan Kepala Stasiun) */
+  .akses-ditolak { text-align: center; padding: 40px 24px; }
+  .akses-ditolak__icon { width: 52px; height: 52px; border-radius: 50%; margin: 0 auto 14px; background: var(--signal-red-tint); color: var(--signal-red); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .akses-ditolak__text { font-size: 15px; font-weight: 700; color: var(--ink-900, #1b1f3b); }
+
+  /* Opsi cepat Libur (saklar) */
+  .libur-toggle { display: flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; padding: 10px 14px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); transition: border-color .15s, background .15s; }
+  .libur-toggle:hover { border-color: var(--mint-500); }
+  .libur-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+  .libur-toggle__switch { position: relative; flex: none; width: 40px; height: 22px; border-radius: 999px; background: #cbd5e1; transition: background .2s; }
+  .libur-toggle__switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+  .libur-toggle input:checked ~ .libur-toggle__switch { background: var(--signal-red); }
+  .libur-toggle input:checked ~ .libur-toggle__switch::after { transform: translateX(18px); }
+  .libur-toggle input:focus-visible ~ .libur-toggle__switch { outline: 2px solid var(--mint-500); outline-offset: 2px; }
+  .libur-toggle.is-on { border-color: var(--signal-red); background: var(--signal-red-tint); }
+  .libur-toggle__text { display: flex; flex-direction: column; line-height: 1.25; }
+  .libur-toggle__text strong { font-size: 13.5px; color: var(--ink-900, #1b1f3b); }
+  .libur-toggle__text small { font-size: 11.5px; color: var(--ink-600); }
+
+  /* Realisasi terkunci YA saat Libur */
+  .choice-group.is-locked { opacity: .55; pointer-events: none; }
+
+  /* Indikator baris Rencana Kerja */
+  .rencana-meter { margin-top: 8px; font-size: 12px; color: var(--ink-600); }
+  .rencana-meter b { font-weight: 700; color: var(--mint-700); }
+  .rencana-meter.is-over, .rencana-meter.is-over b { color: var(--signal-red); }
+  .rencana-add:disabled { opacity: .55; cursor: not-allowed; }
+  .rencana-add:disabled:hover { background: #eef0f4; border-color: #cbd5e1; color: #64748b; }
+
+  /* Panel LIBUR (pengganti kotak foto saat Libur) */
+  .libur-panel { border: 1.5px solid var(--border); border-radius: var(--radius-md); background: var(--surface); min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+  .libur-panel__word { font-family: Arial, Helvetica, sans-serif; font-weight: 800; font-size: clamp(40px, 9vw, 64px); letter-spacing: 0.02em; color: #e11d1d; line-height: 1; }
+  .libur-panel__note { margin-top: 12px; font-size: 12px; color: var(--ink-600); }
+
   /* Foto RENWAS: baris judul + pemilih grid, lalu kotak upload sesuai grid */
   .foto-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 10px; }
   .foto-head .field__label { margin-bottom: 0; }
@@ -146,6 +180,12 @@
     </div>
   </div>
 
+  <!-- ==================== AKSES (khusus Kepala Stasiun) ==================== -->
+  <section class="panel akses-ditolak hidden" id="aksesDitolak">
+    <div class="akses-ditolak__icon"><i class="fa-solid fa-lock"></i></div>
+    <p class="akses-ditolak__text">Hanya Pengguna dengan Jabatan Kepala Stasiun yang dapat mengakses.</p>
+  </section>
+
   <!-- ==================== STEPPER ==================== -->
   <nav class="stepper" id="stepperNav" aria-label="Tahapan pengisian">
     <div class="step is-active" data-step="1">
@@ -173,7 +213,18 @@
       <div class="field" id="field-tanggal">
         <label class="field__label" for="tanggal">Tanggal <span class="req">*</span></label>
         <input type="date" id="tanggal" class="input" />
-        <div class="field__error">Tanggal wajib diisi.</div>
+        <div class="field__error" id="tanggalError">Tanggal wajib diisi.</div>
+      </div>
+
+      <div class="field" id="field-libur">
+        <label class="libur-toggle" id="liburToggleWrap" for="liburToggle">
+          <input type="checkbox" id="liburToggle" />
+          <span class="libur-toggle__switch" aria-hidden="true"></span>
+          <span class="libur-toggle__text">
+            <strong>Libur</strong>
+            <small>Rencana Kerja dan Dokumentasi otomatis terisi LIBUR</small>
+          </span>
+        </label>
       </div>
 
       <div class="field" id="field-rencanaKerja">
@@ -182,7 +233,8 @@
           <input type="text" id="rencanaKerja" class="input rencana-input" placeholder="Tulis rencana kerja" autocomplete="off" />
         </div>
         <button type="button" class="rencana-add" id="btnTambahRencana"><i class="fa-solid fa-plus"></i> Tambah Rencana Kerja</button>
-        <div class="field__error">Rencana Kerja wajib diisi.</div>
+        <div class="rencana-meter" id="rencanaMeter">Baris terpakai <b id="rencanaLines">0</b>/<span id="rencanaMax">8</span></div>
+        <div class="field__error" id="rencanaError">Rencana Kerja wajib diisi.</div>
       </div>
 
       <div class="field" id="field-realisasi">
@@ -215,6 +267,11 @@
         <span class="dinas-summary-badge hidden" id="renwasSummaryBadge"></span>
       </div>
       <p class="panel__hint">Pilih jumlah foto, lalu klik kotak untuk mengunggah. Semua format foto diterima.</p>
+
+      <div class="libur-panel hidden" id="liburPanel">
+        <div class="libur-panel__word">LIBUR</div>
+        <div class="libur-panel__note">Hari libur: kolom Dokumentasi otomatis berisi tulisan LIBUR, tanpa foto.</div>
+      </div>
 
       <div class="field" id="field-foto">
         <div class="foto-head">

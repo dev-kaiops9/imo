@@ -15,6 +15,14 @@
   var IMAGE_EXTENSIONS = ["jpg", "jpeg", "jpe", "jfif", "png", "gif", "webp", "avif", "bmp", "tif", "tiff",
     "heic", "heif", "svg", "ico", "raw", "dng", "cr2", "nef", "arw"];
 
+  // ---- Ukuran kolom Rencana Kerja pada tabel A4 (HARUS sama dengan pembuat PDF nanti) ----
+  var RENCANA_MAX_LINES = 8;                                   // maksimal baris tampilan per tabel
+  var RENCANA_FONT_PX = 13.33;                                 // ~10 pt
+  var RENCANA_FONT = "Arial, Helvetica, sans-serif";
+  var RENCANA_WIDTH_PX = 185;                                  // lebar teks di dalam sel (± 49 mm)
+  var RENCANA_PREFIX = "- ";                                   // awalan otomatis tiap butir
+
+  var liburOn = false;
   var MAX_SLOTS = 4;
   var gridCount = 1;                     // jumlah kotak foto yang tampil (1-4)
   var slots = [null, null, null, null];  // tiap kotak: null atau { file, url }
@@ -53,7 +61,11 @@
       s.classList.toggle("is-active", num === n);
       s.classList.toggle("is-done", num < n);
     });
-    if (n === 2) updateSummaryBadge();
+    if (n === 2) {
+      updateSummaryBadge();
+      $("liburPanel").classList.toggle("hidden", !liburOn);   // Libur: tulisan LIBUR otomatis, tanpa foto
+      $("field-foto").classList.toggle("hidden", liburOn);
+    }
     try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) { window.scrollTo(0, 0); }
   }
 
@@ -77,7 +89,7 @@
     var badge = $("renwasSummaryBadge");
     var tgl = $("tanggal").value;
     if (!tgl) { badge.classList.add("hidden"); return; }
-    badge.textContent = formatTanggal(tgl) + " • Realisasi: " + getRealisasi();
+    badge.textContent = formatTanggal(tgl) + (liburOn ? " • LIBUR" : " • Realisasi: " + getRealisasi());
     badge.classList.remove("hidden");
   }
 
@@ -98,6 +110,7 @@
     rencanaInputs().forEach(function (el, i) {
       el.placeholder = i === 0 ? "Tulis rencana kerja" : "Tulis rencana kerja ke-" + (i + 1);
     });
+    updateRencanaMeter();
   }
 
   function refreshRencanaError() {
@@ -106,6 +119,7 @@
   }
 
   function addRencanaRow() {
+    if (rencanaInputs().length >= RENCANA_MAX_LINES) return;
     var row = document.createElement("div");
     row.className = "rencana-row";
 
@@ -134,13 +148,90 @@
     input.focus();
   }
 
+  // ---------- Hitung baris tampilan Rencana Kerja ----------
+  var measureCtx;
+  function measureWidth(text) {
+    if (measureCtx === undefined) {
+      try {
+        var c = document.createElement("canvas").getContext("2d");
+        if (c) c.font = RENCANA_FONT_PX + "px " + RENCANA_FONT;
+        measureCtx = c || null;
+      } catch (e) { measureCtx = null; }
+    }
+    if (measureCtx && typeof measureCtx.measureText === "function") return measureCtx.measureText(text).width;
+    return text.length * RENCANA_FONT_PX * 0.52; // cadangan kalau canvas tidak tersedia
+  }
+
+  /** Jumlah baris tampilan satu butir (membungkus per kata; kata terlalu panjang dipotong). */
+  function countLines(text) {
+    var words = String(text).split(/\s+/).filter(Boolean);
+    var lines = 1, cur = "";
+    words.forEach(function (word) {
+      var test = cur ? cur + " " + word : word;
+      if (measureWidth(test) <= RENCANA_WIDTH_PX) { cur = test; return; }
+      if (cur) { lines++; cur = ""; }
+      // kata sendiri lebih lebar dari sel -> potong per karakter
+      var chunk = "";
+      for (var i = 0; i < word.length; i++) {
+        if (measureWidth(chunk + word[i]) > RENCANA_WIDTH_PX && chunk) { lines++; chunk = ""; }
+        chunk += word[i];
+      }
+      cur = chunk;
+    });
+    return lines;
+  }
+
+  function rencanaLinesUsed() {
+    return getRencanaKerjaList().reduce(function (sum, item) { return sum + countLines(RENCANA_PREFIX + item); }, 0);
+  }
+
+  function updateRencanaMeter() {
+    var used = rencanaLinesUsed();
+    var over = used > RENCANA_MAX_LINES;
+    $("rencanaLines").textContent = String(used);
+    $("rencanaMax").textContent = String(RENCANA_MAX_LINES);
+    $("rencanaMeter").classList.toggle("is-over", over);
+    // Tombol tambah mati kalau baris sudah penuh / kolom sudah 8
+    $("btnTambahRencana").disabled = used >= RENCANA_MAX_LINES || rencanaInputs().length >= RENCANA_MAX_LINES;
+    if (over) {
+      $("rencanaError").textContent = "Rencana Kerja melebihi " + RENCANA_MAX_LINES + " baris. Persingkat teksnya.";
+      setFieldError("field-rencanaKerja", "rencanaKerja", true);
+    } else {
+      $("rencanaError").textContent = "Rencana Kerja wajib diisi.";
+    }
+    return over;
+  }
+
+  // ---------- Libur ----------
+  function setLibur(on) {
+    liburOn = !!on;
+    $("liburToggle").checked = liburOn;
+    $("liburToggleWrap").classList.toggle("is-on", liburOn);
+    $("field-rencanaKerja").classList.toggle("hidden", liburOn);
+    var group = document.querySelector("#field-realisasi .choice-group");
+    group.classList.toggle("is-locked", liburOn);
+    if (liburOn) {
+      document.querySelector('input[name="realisasi"][value="YA"]').checked = true; // libur = realisasi YA
+    }
+    document.querySelectorAll('input[name="realisasi"]').forEach(function (r) { r.disabled = liburOn; });
+  }
+
   function validateStep1() {
     var tanggal = $("tanggal").value;
-    var rencana = getRencanaKerjaList();
     setFieldError("field-tanggal", "tanggal", !tanggal);
-    setFieldError("field-rencanaKerja", "rencanaKerja", rencana.length === 0);
+    if (liburOn) {
+      if (!tanggal) { toast("Lengkapi data RENWAS terlebih dahulu.", "error"); return false; }
+      return true;
+    }
+    var rencana = getRencanaKerjaList();
+    var over = updateRencanaMeter();
+    setFieldError("field-rencanaKerja", "rencanaKerja", rencana.length === 0 || over);
     if (!tanggal || rencana.length === 0) {
       toast("Lengkapi data RENWAS terlebih dahulu.", "error");
+      return false;
+    }
+    if (over) {
+      toast("Rencana Kerja melebihi " + RENCANA_MAX_LINES + " baris.", "error");
       return false;
     }
     return true;
@@ -316,16 +407,50 @@
   window.RenwasPerHari = {
     getRencanaKerjaList: getRencanaKerjaList,
     getRealisasi: getRealisasi,
+    isLibur: function () { return liburOn; },
+    getRencanaLines: rencanaLinesUsed,
+    /** Data satu hari — dipakai tahap penyimpanan nanti. Saat Libur: rencana "LIBUR", tanpa foto. */
+    getEntry: function () {
+      return {
+        tanggal: $("tanggal").value,
+        libur: liburOn,
+        rencana: liburOn ? ["LIBUR"] : getRencanaKerjaList(),
+        realisasi: liburOn ? "YA" : getRealisasi(),
+        grid: gridCount,
+        foto: liburOn ? [] : getPhotoSlots()
+      };
+    },
     getPhotoSlots: getPhotoSlots,
     getGridCount: function () { return gridCount; }
   };
 
   // ---------- Init ----------
+  /** Menu RENWAS khusus Kepala Stasiun (jabatan "KS"). */
+  function isKepalaStasiun() {
+    try {
+      var u = JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY));
+      return !!u && String(u.jabatan || "").trim().toUpperCase() === "KS";
+    } catch (e) { return false; }
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     loadIdentity();
 
+    if (!isKepalaStasiun()) {
+      $("aksesDitolak").classList.remove("hidden");
+      $("stepperNav").classList.add("hidden");
+      $("mainFormArea").classList.add("hidden");
+      return; // bukan KS: tidak ada fitur yang diaktifkan
+    }
+
     $("tanggal").addEventListener("input", function () { setFieldError("field-tanggal", "tanggal", !$("tanggal").value); });
-    $("rencanaKerja").addEventListener("input", refreshRencanaError);
+    // Satu pendengar untuk kolom pertama maupun kolom tambahan
+    $("rencanaList").addEventListener("input", function () {
+      var over = updateRencanaMeter();
+      if (!over) refreshRencanaError();
+    });
+    $("liburToggle").addEventListener("change", function () { setLibur($("liburToggle").checked); });
+    updateRencanaMeter();
     $("btnTambahRencana").addEventListener("click", addRencanaRow);
 
     $("btnLanjut").addEventListener("click", function () { if (validateStep1()) goToStep(2); });

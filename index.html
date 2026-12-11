@@ -298,7 +298,8 @@
             </div>
             <h2 id="renwasViewTitle" class="text-lg font-bold text-slate-800">RENWAS - Per Hari</h2>
             <p class="text-sm text-slate-500 mt-1">Pencatatan Pengawasan Kepala Stasiun</p>
-            <p class="text-xs text-slate-400 mt-4">Belum ada isi. Fitur ini sedang disiapkan.</p>
+            <p id="renwasKontenMsg" class="text-xs text-slate-400 mt-4">Belum ada isi. Fitur ini sedang disiapkan.</p>
+            <p id="renwasAksesMsg" class="hidden text-sm font-semibold text-rose-500 mt-4"><i class="fa-solid fa-lock mr-1"></i>Hanya Pengguna dengan Jabatan Kepala Stasiun yang dapat mengakses.</p>
           </div>
         </div>
       </div>
@@ -2685,6 +2686,14 @@
       return tabId === 'renwas-per-hari' || tabId === 'renwas-per-bulan';
     }
 
+    // Menu RENWAS khusus Kepala Stasiun (jabatan "KS").
+    function isKepalaStasiun() {
+      try {
+        const u = JSON.parse(sessionStorage.getItem(LOGIN_STORAGE_KEY));
+        return !!u && String(u.jabatan || '').trim().toUpperCase() === 'KS';
+      } catch (e) { return false; }
+    }
+
     // BARU — dilacak supaya listener 'message' (imoModeChanged) tahu apakah
     // sub-menu Per Hari sedang aktif sebelum menerapkan sinyal ganti mode
     // dari iframe-nya (lihat window.addEventListener('message', ...)).
@@ -2809,6 +2818,9 @@
         renwasView.classList.add('flex');
         headerActions.classList.add('hidden');
         document.getElementById('renwasViewTitle').textContent = tabTitles[tabId];
+        const renwasBoleh = isKepalaStasiun();
+        document.getElementById('renwasKontenMsg').classList.toggle('hidden', !renwasBoleh);
+        document.getElementById('renwasAksesMsg').classList.toggle('hidden', renwasBoleh);
       } else if (tabId === 'about') {
         aboutView.classList.remove('hidden');
         aboutView.classList.add('flex');
