@@ -3,7 +3,8 @@
    Halaman ini berdiri sendiri (dimuat di iframe dashboard) dan TIDAK
    memanggil/menyentuh kode menu lain. Langkah:
      1. Data RENWAS : Tanggal, Rencana Kerja, Realisasi (YA/TIDAK, default YA)
-     2. Unggah Foto : foto RENWAS, semua format foto
+     2. Unggah Foto : foto RENWAS — pilih grid 1/2/3/4 foto, tiap kotak
+                      menerima satu foto (semua format foto)
    Penyimpanan ke backend belum ada (dibahas di tahap berikutnya) — foto
    untuk sementara hanya ditampung di browser.
    ========================================================================= */
@@ -14,8 +15,10 @@
   var IMAGE_EXTENSIONS = ["jpg", "jpeg", "jpe", "jfif", "png", "gif", "webp", "avif", "bmp", "tif", "tiff",
     "heic", "heif", "svg", "ico", "raw", "dng", "cr2", "nef", "arw"];
 
-  var photos = []; // { id, file, url }
-  var photoSeq = 0;
+  var MAX_SLOTS = 4;
+  var gridCount = 1;                     // jumlah kotak foto yang tampil (1-4)
+  var slots = [null, null, null, null];  // tiap kotak: null atau { file, url }
+  var targetSlot = 0;                    // kotak yang sedang dipilih untuk diisi
 
   function $(id) { return document.getElementById(id); }
 
@@ -158,107 +161,163 @@
     return dot >= 0 ? name.slice(dot + 1).toUpperCase() : "FOTO";
   }
 
-  function renderPhotos() {
-    var grid = $("photoGrid");
-    grid.innerHTML = "";
-    photos.forEach(function (p) {
-      var item = document.createElement("div");
-      item.className = "photo-item";
+  function revokeSlot(i) {
+    if (slots[i]) { try { URL.revokeObjectURL(slots[i].url); } catch (e) { /* abaikan */ } slots[i] = null; }
+  }
 
-      var frame = document.createElement("div");
-      frame.className = "photo-item__frame";
+  function filledCount() {
+    var n = 0;
+    for (var i = 0; i < gridCount; i++) if (slots[i]) n++;
+    return n;
+  }
 
-      var img = document.createElement("img");
-      img.alt = p.file.name;
-      img.src = p.url;
-      img.addEventListener("error", function () {
-        // Format yang tidak bisa dipratinjau browser (mis. HEIC/RAW): tampilkan ikon + jenis file.
-        frame.innerHTML = "";
-        var fb = document.createElement("div");
-        fb.className = "photo-item__fallback";
-        fb.innerHTML = '<i class="fa-regular fa-image"></i>';
-        var lbl = document.createElement("span");
-        lbl.textContent = fileExt(p.file);
-        fb.appendChild(lbl);
-        frame.appendChild(fb);
-        frame.appendChild(removeBtn);
-      });
-      frame.appendChild(img);
+  function updatePhotoCount() {
+    $("photoCount").textContent = filledCount() + " dari " + gridCount + " foto terisi";
+  }
+
+  function buildSlot(i) {
+    var slot = document.createElement("div");
+    slot.className = "photo-slot";
+    slot.tabIndex = 0;
+    slot.setAttribute("role", "button");
+    slot.setAttribute("data-slot", String(i));
+    var data = slots[i];
+
+    if (data) {
+      slot.classList.add("is-filled");
+      slot.setAttribute("aria-label", "Foto " + (i + 1) + ": " + data.file.name + ". Klik untuk mengganti.");
 
       var removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "thumb__remove";
-      removeBtn.setAttribute("aria-label", "Hapus foto");
+      removeBtn.setAttribute("aria-label", "Hapus foto " + (i + 1));
       removeBtn.textContent = "×";
-      removeBtn.addEventListener("click", function () { removePhoto(p.id); });
-      frame.appendChild(removeBtn);
+      removeBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        revokeSlot(i);
+        renderSlots();
+      });
+
+      var img = document.createElement("img");
+      img.className = "photo-slot__img";
+      img.alt = data.file.name;
+      img.src = data.url;
+      img.addEventListener("error", function () {
+        // Format yang tidak bisa dipratinjau browser (mis. HEIC/RAW): ikon + jenis file.
+        var fb = document.createElement("div");
+        fb.className = "photo-slot__fallback";
+        fb.innerHTML = '<i class="fa-regular fa-image"></i>';
+        var lbl = document.createElement("span");
+        lbl.textContent = fileExt(data.file);
+        fb.appendChild(lbl);
+        if (img.parentNode) img.parentNode.replaceChild(fb, img);
+      });
 
       var name = document.createElement("div");
-      name.className = "photo-item__name";
-      name.textContent = p.file.name;
-      name.title = p.file.name;
+      name.className = "photo-slot__name";
+      name.textContent = data.file.name;
+      name.title = data.file.name;
 
-      item.appendChild(frame);
-      item.appendChild(name);
-      grid.appendChild(item);
-    });
-
-    var count = $("photoCount");
-    if (photos.length) {
-      count.textContent = photos.length + " foto dipilih";
-      count.classList.remove("hidden");
+      slot.appendChild(img);
+      slot.appendChild(name);
+      slot.appendChild(removeBtn);
     } else {
-      count.classList.add("hidden");
+      slot.setAttribute("aria-label", "Foto " + (i + 1) + ": kosong. Klik untuk mengunggah.");
+      slot.innerHTML =
+        '<div class="photo-slot__icon">↑</div>' +
+        '<div class="photo-slot__num">Foto ' + (i + 1) + '</div>' +
+        '<div class="photo-slot__text">Klik atau tarik &amp; lepas foto</div>';
     }
-  }
 
-  function addFiles(fileList) {
-    var rejected = 0, added = 0;
-    Array.prototype.forEach.call(fileList, function (file) {
-      if (!isImageFile(file)) { rejected++; return; }
-      photos.push({ id: ++photoSeq, file: file, url: URL.createObjectURL(file) });
-      added++;
+    slot.addEventListener("click", function () { openPicker(i); });
+    slot.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPicker(i); }
     });
-    if (rejected) toast(rejected + " file dilewati karena bukan foto.", "warn");
-    if (added) renderPhotos();
-  }
-
-  function removePhoto(id) {
-    var idx = photos.findIndex(function (p) { return p.id === id; });
-    if (idx === -1) return;
-    URL.revokeObjectURL(photos[idx].url);
-    photos.splice(idx, 1);
-    renderPhotos();
-  }
-
-  function initDropzone() {
-    var dz = $("dzFoto");
-    var input = $("fileFoto");
-
-    dz.addEventListener("click", function () { input.click(); });
-    dz.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); }
-    });
-    input.addEventListener("change", function () {
-      if (input.files && input.files.length) addFiles(input.files);
-      input.value = ""; // supaya foto yang sama bisa dipilih ulang setelah dihapus
-    });
-
     ["dragenter", "dragover"].forEach(function (ev) {
-      dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add("is-dragover"); });
+      slot.addEventListener(ev, function (e) { e.preventDefault(); slot.classList.add("is-dragover"); });
     });
     ["dragleave", "drop"].forEach(function (ev) {
-      dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove("is-dragover"); });
+      slot.addEventListener(ev, function (e) { e.preventDefault(); slot.classList.remove("is-dragover"); });
     });
-    dz.addEventListener("drop", function (e) {
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+    slot.addEventListener("drop", function (e) {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) placeFiles(e.dataTransfer.files, i);
     });
+    return slot;
+  }
+
+  function renderSlots() {
+    var wrap = $("photoSlots");
+    wrap.className = "photo-slots cols-" + (gridCount === 4 ? 2 : gridCount);
+    wrap.innerHTML = "";
+    for (var i = 0; i < gridCount; i++) wrap.appendChild(buildSlot(i));
+    updatePhotoCount();
+  }
+
+  function openPicker(i) {
+    targetSlot = i;
+    $("fileFoto").click();
+  }
+
+  /** Taruh foto mulai dari kotak "start", lanjut ke kotak kosong berikutnya yang tampil. */
+  function placeFiles(fileList, start) {
+    var files = Array.prototype.slice.call(fileList);
+    var rejected = 0, overflow = 0, placed = 0;
+    var valid = files.filter(function (f) { if (isImageFile(f)) return true; rejected++; return false; });
+
+    valid.forEach(function (file, k) {
+      var idx;
+      if (k === 0) {
+        idx = start;                       // foto pertama: tepat di kotak yang diklik (mengganti isinya)
+      } else {
+        idx = -1;
+        for (var j = 0; j < gridCount; j++) {
+          if (!slots[j]) { idx = j; break; } // foto berikutnya: kotak kosong pertama
+        }
+      }
+      if (idx === -1) { overflow++; return; }
+      revokeSlot(idx);
+      slots[idx] = { file: file, url: URL.createObjectURL(file) };
+      placed++;
+    });
+
+    if (rejected) toast(rejected + " file dilewati karena bukan foto.", "warn");
+    if (overflow) toast(overflow + " foto tidak muat: jumlah kotak hanya " + gridCount + ".", "warn");
+    if (placed) renderSlots();
+  }
+
+  function setGrid(n) {
+    gridCount = n;
+    document.querySelectorAll("#gridPicker .grid-opt").forEach(function (b) {
+      var on = Number(b.getAttribute("data-grid")) === n;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    renderSlots();
+  }
+
+  function initPhotoGrid() {
+    var input = $("fileFoto");
+    input.addEventListener("change", function () {
+      if (input.files && input.files.length) placeFiles(input.files, targetSlot);
+      input.value = ""; // supaya foto yang sama bisa dipilih ulang
+    });
+    document.querySelectorAll("#gridPicker .grid-opt").forEach(function (b) {
+      b.addEventListener("click", function () { setGrid(Number(b.getAttribute("data-grid"))); });
+    });
+    renderSlots();
+  }
+
+  /** Foto pada kotak yang sedang tampil (urut sesuai kotak; kotak kosong = null). */
+  function getPhotoSlots() {
+    return slots.slice(0, gridCount).map(function (s) { return s ? s.file : null; });
   }
 
   // Dibuka untuk tahap penyimpanan nanti (belum dipakai halaman lain).
   window.RenwasPerHari = {
     getRencanaKerjaList: getRencanaKerjaList,
-    getRealisasi: getRealisasi
+    getRealisasi: getRealisasi,
+    getPhotoSlots: getPhotoSlots,
+    getGridCount: function () { return gridCount; }
   };
 
   // ---------- Init ----------
@@ -272,6 +331,6 @@
     $("btnLanjut").addEventListener("click", function () { if (validateStep1()) goToStep(2); });
     $("btnKembali").addEventListener("click", function () { goToStep(1); });
 
-    initDropzone();
+    initPhotoGrid();
   });
 })();
