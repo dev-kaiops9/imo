@@ -57,6 +57,40 @@
   function pad2(n) { return (n < 10 ? "0" : "") + n; }
   function pageCount(year, month) { return Math.ceil(daysInMonth(year, month) / L.TABLES_PER_PAGE); }
 
+  // ---------------- Teks aman & muat lebar ----------------
+  // Font standar PDF (Helvetica) hanya bisa menulis huruf Latin dasar (WinAnsi). Karakter lain
+  // (mis. "ē", emoji, huruf non-Latin) akan membuat PDF GAGAL dibuat, jadi diganti: huruf beraksen
+  // dicarikan padanan dasarnya (ē -> e), sisanya menjadi "?".
+  var encCache = {};
+  function safeText(font, text) {
+    var out = "";
+    Array.from(String(text == null ? "" : text).replace(/[\r\n\t]+/g, " ")).forEach(function (ch) { out += safeChar(font, ch); });
+    return out;
+  }
+  function safeChar(font, ch) {
+    var key = ch;
+    if (encCache[key] !== undefined) return encCache[key];
+    var res;
+    try { font.encodeText(ch); res = ch; }
+    catch (e) {
+      var base = ch.normalize ? ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
+      try { if (base && base !== ch) { font.encodeText(base); res = base; } else { res = "?"; } }
+      catch (e2) { res = "?"; }
+    }
+    encCache[key] = res;
+    return res;
+  }
+
+  /** Perkecil huruf sampai teks muat di maxW; kalau masih terlalu lebar di ukuran terkecil, dipotong dengan "...". */
+  function fitText(font, text, size, minSize, maxW) {
+    var sz = size;
+    while (sz > minSize && font.widthOfTextAtSize(text, sz) > maxW) sz -= 0.5;
+    if (font.widthOfTextAtSize(text, sz) <= maxW) return { text: text, size: sz };
+    var cut = text;
+    while (cut.length > 1 && font.widthOfTextAtSize(cut + "...", sz) > maxW) cut = cut.slice(0, -1);
+    return { text: cut + "...", size: sz };
+  }
+
   // ---------------- Pembungkus teks (sama dengan hitungan di form) ----------------
   function wrapText(text, font, size, maxW) {
     var words = String(text).split(/\s+/).filter(Boolean);
@@ -83,7 +117,7 @@
     var items = (entry.libur ? ["LIBUR"] : (entry.rencana || [])).filter(function (s) { return String(s).trim() !== ""; });
     var out = [];
     items.forEach(function (it) {
-      var text = entry.libur ? String(it) : L.RENCANA_PREFIX + String(it).trim();
+      var text = safeText(font, entry.libur ? String(it) : L.RENCANA_PREFIX + String(it).trim());
       wrapText(text, font, L.RENCANA_FONT_SIZE, L.RENCANA_TEXT_W).forEach(function (ln) { out.push(ln); });
     });
     return out.slice(0, L.RENCANA_MAX_LINES);
@@ -127,19 +161,24 @@
       page.drawImage(assets.imgKai, { x: L.PAGE_W - 18 - w3, y: H - 16 - h3, width: w3, height: h3 });
     }
     // Judul
-    var title = "DATA DUKUNG RENWAS STASIUN " + String(ctx.stasiun || "").toUpperCase();
-    var tw = fonts.bold.widthOfTextAtSize(title, 16);
-    page.drawText(title, { x: (L.PAGE_W - tw) / 2, y: H - 78, size: 16, font: fonts.bold, color: BLACK });
+    // Judul diisi nama stasiun akun yang login; dikecilkan otomatis bila nama stasiun panjang.
+    var stasiunTxt = safeText(fonts.bold, String(ctx.stasiun || "").trim()).toUpperCase();
+    var tFit = fitText(fonts.bold, "DATA DUKUNG RENWAS STASIUN " + stasiunTxt, 16, 9, L.TABLE_W);
+    var tw = fonts.bold.widthOfTextAtSize(tFit.text, tFit.size);
+    page.drawText(tFit.text, { x: (L.PAGE_W - tw) / 2, y: H - 78, size: tFit.size, font: fonts.bold, color: BLACK });
     // Identitas
+    // NAMA & NIPP = data akun; JABATAN = "KEPALA STASIUN" + nama stasiun akun (menu ini khusus Kepala Stasiun).
     var rows = [
-      ["NAMA", String(ctx.nama || "").toUpperCase()],
-      ["NIPP", String(ctx.nipp || "")],
-      ["JABATAN", "KEPALA STASIUN " + String(ctx.stasiun || "").toUpperCase()]
+      ["NAMA", safeText(fonts.bold, String(ctx.nama || "").trim()).toUpperCase()],
+      ["NIPP", safeText(fonts.bold, String(ctx.nipp || "").trim())],
+      ["JABATAN", "KEPALA STASIUN " + stasiunTxt]
     ];
+    var valueMaxW = L.PAGE_W - L.MARGIN_X - 134;
     rows.forEach(function (r, i) {
       var y = H - (102 + i * 16);
+      var f = fitText(fonts.bold, ": " + r[1], 12, 8, valueMaxW);
       page.drawText(r[0], { x: 26, y: y, size: 12, font: fonts.bold, color: BLACK });
-      page.drawText(": " + r[1], { x: 134, y: y, size: 12, font: fonts.bold, color: BLACK });
+      page.drawText(f.text, { x: 134, y: y, size: f.size, font: fonts.bold, color: BLACK });
     });
   }
 
@@ -270,9 +309,15 @@
       }
       drawFooter(page);
     }
-    doc.setTitle("DATA DUKUNG RENWAS " + String(data.stasiun || "").toUpperCase() + " " + BULAN[data.bulan - 1].toUpperCase() + " " + data.tahun);
+    doc.setTitle(safeText(fonts.bold, "DATA DUKUNG RENWAS " + String(data.stasiun || "").toUpperCase() + " " + BULAN[data.bulan - 1].toUpperCase() + " " + data.tahun));
     return doc.save();
   }
 
-  return { build: build, LAYOUT: L, BULAN: BULAN, daysInMonth: daysInMonth, pageCount: pageCount, wrapText: wrapText, rencanaLines: rencanaLines };
+  /** Data kop dari akun yang login (session "imoUser"): nama, NIPP, dan nama stasiun. */
+  function identityFromUser(user) {
+    user = user || {};
+    return { nama: String(user.nama || "").trim(), nipp: String(user.nipp || "").trim(), stasiun: String(user.stasiun || "").trim() };
+  }
+
+  return { build: build, LAYOUT: L, BULAN: BULAN, daysInMonth: daysInMonth, pageCount: pageCount, wrapText: wrapText, rencanaLines: rencanaLines, safeText: safeText, fitText: fitText, identityFromUser: identityFromUser };
 });
