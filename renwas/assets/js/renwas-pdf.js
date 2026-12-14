@@ -13,7 +13,9 @@
      yang dipakai form (renwas/assets/js/per-hari.js) agar hitungan barisnya
      sama.
    - Foto di kolom Dokumentasi mengikuti grid (1: 1x1, 2: 2x1, 3: 3x1,
-     4: 2x2), ditampilkan UTUH (tidak dipotong) di tengah kotaknya.
+     4: 2x2) dan MEMENUHI kotaknya sampai ke garis, tanpa celah. Foto sudah
+     dipotong oleh pengguna di form (geser/zoom); generator hanya memastikan
+     isi penuh (cover) dan terpangkas rapi.
    - Hari libur: Rencana Kerja "LIBUR", Realisasi YA, Dokumentasi tulisan
      LIBUR merah (tanpa foto).
    ========================================================================= */
@@ -40,10 +42,12 @@
     RENCANA_PAD_TOP: 4,
     RENCANA_MAX_LINES: 8,
     RENCANA_PREFIX: "- ",
-    PHOTO_PAD: 4, PHOTO_GAP: 3
+    PHOTO_INSET: 0.375             // foto memenuhi sel Dokumentasi sampai ke garis (setengah tebal garis 0,75 pt), tanpa celah
   };
   L.TABLE_W = L.COLS.reduce(function (a, b) { return a + b; }, 0);
   L.RENCANA_TEXT_W = L.COLS[2] - 2 * L.RENCANA_PAD_X; // 138.75 pt (= 185 px)
+  L.DOC_W = L.COLS[5] - 2 * L.PHOTO_INSET;            // 181.5 pt  (area foto, harus sama dengan form)
+  L.DOC_H = L.ROW_H - 2 * L.PHOTO_INSET;              // 107.25 pt
 
   var BLUE = rgb(0.259, 0.522, 0.957);   // biru header
   var BLACK = rgb(0, 0, 0), WHITE = rgb(1, 1, 1), RED = rgb(0.882, 0.114, 0.114);
@@ -176,18 +180,21 @@
       return;
     }
     if (!photoImgs || !photoImgs.length) return;
+    // Foto memenuhi area sel sampai garis, TANPA celah antarfoto. Tiap foto diisi mode "cover"
+    // (dipotong bila rasio berbeda) dan dipangkas persis di kotaknya.
     var g = gridDims(entry.grid || 1);
-    var pad = L.PHOTO_PAD, gap = L.PHOTO_GAP;
-    var tw = (cw - 2 * pad - gap * (g.cols - 1)) / g.cols;
-    var th = (ch - 2 * pad - gap * (g.rows - 1)) / g.rows;
+    var rx = cx + L.PHOTO_INSET, ry = yTop + L.PHOTO_INSET;
+    var sw = L.DOC_W / g.cols, sh = L.DOC_H / g.rows;
     photoImgs.slice(0, g.cols * g.rows).forEach(function (img, i) {
       if (!img) return;
       var col = i % g.cols, row = Math.floor(i / g.cols);
-      var s = Math.min(tw / img.width, th / img.height);       // "contain": utuh, tidak dipotong
-      var w = img.width * s, h = img.height * s;
-      var tx = cx + pad + col * (tw + gap) + (tw - w) / 2;
-      var ty = yTop + pad + row * (th + gap) + (th - h) / 2;
-      page.drawImage(img, { x: tx, y: L.PAGE_H - ty - h, width: w, height: h });
+      var x = rx + col * sw, yt = ry + row * sh;
+      var s = Math.max(sw / img.width, sh / img.height);
+      var iw = img.width * s, ih = img.height * s;
+      var dx = x + (sw - iw) / 2, dyTop = yt + (sh - ih) / 2;
+      page.pushOperators(PDFLib.pushGraphicsState(), PDFLib.rectangle(x, L.PAGE_H - yt - sh, sw, sh), PDFLib.clip(), PDFLib.endPath());
+      page.drawImage(img, { x: dx, y: L.PAGE_H - dyTop - ih, width: iw, height: ih });
+      page.pushOperators(PDFLib.popGraphicsState());
     });
   }
 
